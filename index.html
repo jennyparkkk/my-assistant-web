@@ -82,6 +82,7 @@
   var movie = (params.get("m") || "").slice(0, 60);
   var year = (params.get("y") || "").slice(0, 4);
   var poster = params.get("p") || "";
+  var label = (params.get("l") || "").slice(0, 30);  // "예문 1" 같은 이름표 (영화 없는 문장용)
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -96,7 +97,9 @@
 
   $("quote").textContent = quote;
   if (korean) $("korean").textContent = "→ " + korean;
-  if (movie) $("movie").textContent = "🎬 " + movie + (year ? " (" + year + ")" : "") + " · 오늘의 대사";
+  if (label) $("movie").textContent = "✏️ " + label;
+  else if (movie) $("movie").textContent = "🎬 " + movie + (year ? " (" + year + ")" : "") + " · 오늘의 대사";
+  else $("movie").hidden = true;
   document.title = quote;
 
   // 포스터는 영화 정보 사이트(TMDB)의 이미지만 허용한다. (파일 이름만 오면 앞 주소를 붙인다)
