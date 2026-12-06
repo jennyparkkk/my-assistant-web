@@ -41,6 +41,14 @@
   .more { margin: 22px 0 0; font-size: 14px; color: var(--sub); }
   .more a { color: var(--accent); font-weight: 600; }
   .empty { padding: 28px 20px; text-align: center; color: var(--sub); }
+  .examples { margin-top: 16px; }
+  .examples h2 { margin: 0 0 4px; font-size: 18px; }
+  .example { padding: 16px 0; border-top: 1px solid var(--line); }
+  .example:first-of-type { border-top: 0; }
+  .example .en { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+  .example .ko { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
+  .example .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .example button { font-size: 15px; padding: 10px 8px; min-height: 44px; }
 </style>
 </head>
 <body>
@@ -61,6 +69,12 @@
       </label>
       <p class="more" id="more" hidden>실제 사람이 말하는 영상으로도 들어보세요 →
         <a id="youglish" href="#" target="_blank" rel="noopener">YouGlish</a></p>
+    </div>
+  </div>
+  <div class="card examples" id="examples" hidden>
+    <div class="body">
+      <h2>✏️ 오늘의 예문</h2>
+      <div id="exampleList"></div>
     </div>
   </div>
 </main>
@@ -116,9 +130,33 @@
   $("youglish").href = "https://youglish.com/pronounce/" + encodeURIComponent(quote) + "/english";
   $("more").hidden = false;
 
+  // 오늘의 예문(e1·x1, e2·x2, e3·x3)이 주소에 담겨 오면 한꺼번에 보여준다.
+  var speakText = null;  // 소리 읽기가 가능하면 아래에서 채운다
+  function addExample(number, en, ko) {
+    var box = document.createElement("div");
+    box.className = "example";
+    var enEl = document.createElement("p"); enEl.className = "en"; enEl.lang = "en"; enEl.textContent = number + ". " + en;
+    box.appendChild(enEl);
+    if (ko) { var koEl = document.createElement("p"); koEl.className = "ko"; koEl.textContent = "→ " + ko; box.appendChild(koEl); }
+    var row = document.createElement("div"); row.className = "row";
+    [["▶ 듣기", 0.95, false], ["🐢 느리게", 0.6, true]].forEach(function (spec) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = spec[0]; if (spec[2]) b.className = "slow";
+      b.addEventListener("click", function () { if (speakText) speakText(en, spec[1]); });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    $("exampleList").appendChild(box);
+  }
+  for (var n = 1; n <= 3; n++) {
+    var exEn = (params.get("e" + n) || "").slice(0, 300);
+    if (exEn) addExample(n, exEn, decodeKorean(params.get("x" + n) || "").slice(0, 300));
+  }
+  if ($("exampleList").children.length) $("examples").hidden = false;
+
   var synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
-    $("play").disabled = true; $("slow").disabled = true;
+    Array.prototype.forEach.call(document.querySelectorAll("button"), function (b) { b.disabled = true; });
     $("status").textContent = "이 앱에서는 소리 읽기를 쓸 수 없어요. 오른쪽 위 ⋮ 메뉴에서 '다른 브라우저로 열기'를 눌러 보세요.";
     return;
   }
@@ -141,9 +179,9 @@
   loadVoices();
   if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = loadVoices;
 
-  function speak(rate) {
+  function speak(text, rate) {
     synth.cancel();
-    var u = new SpeechSynthesisUtterance(quote);
+    var u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US";
     u.rate = rate;
     var chosen = voices[Number($("voice").value)];
@@ -153,8 +191,9 @@
     u.onerror = function () { $("status").textContent = "소리를 내지 못했어요. 폰이 무음인지, 영어 음성이 설치돼 있는지 확인해 주세요."; };
     synth.speak(u);
   }
-  $("play").addEventListener("click", function () { speak(0.95); });
-  $("slow").addEventListener("click", function () { speak(0.6); });
+  speakText = speak;
+  $("play").addEventListener("click", function () { speak(quote, 0.95); });
+  $("slow").addEventListener("click", function () { speak(quote, 0.6); });
 })();
 </script>
 </body>
