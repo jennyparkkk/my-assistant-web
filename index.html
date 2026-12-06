@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오늘의 대사 발음 듣기</title>
+<!-- 이 파일이 하는 일: 카톡 카드의 "발음 듣기" 버튼을 누르면 열리는 페이지.
+     주소 뒤의 q(대사) k(한국어 뜻) m(영화 제목) y(연도) p(포스터)를 읽어서 보여주고,
+     폰에 들어 있는 영어 음성으로 대사를 읽어준다. (서버·소리 파일 없음. 값은 화면에 글자로만 넣는다) -->
+<style>
+  :root {
+    --bg: #fbf7f0; --card: #ffffff; --ink: #231f20; --sub: #6b6258; --line: #e8dfd2;
+    --accent: #c2410c; --accent-ink: #ffffff; --soft: #fdeede;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17130f; --card: #231d17; --ink: #f6efe6; --sub: #b4a898; --line: #3a3128;
+            --accent: #fb923c; --accent-ink: #1a1008; --soft: #33261a; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
+         line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+  .poster { display: block; width: 100%; max-height: 360px; object-fit: cover; object-position: top; background: var(--soft); }
+  .body { padding: 20px 20px 24px; }
+  .movie { margin: 0 0 10px; font-size: 14px; color: var(--sub); letter-spacing: .02em; }
+  .quote { margin: 0; font-size: 26px; line-height: 1.35; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+  .korean { margin: 12px 0 0; color: var(--sub); font-size: 16px; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+  button { font: inherit; font-weight: 700; font-size: 17px; padding: 16px 12px; border-radius: 14px; border: 2px solid var(--accent);
+           background: var(--accent); color: var(--accent-ink); cursor: pointer; min-height: 56px; }
+  button.slow { background: transparent; color: var(--accent); }
+  button:active { transform: scale(.98); }
+  button:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button[disabled] { opacity: .5; cursor: not-allowed; }
+  .status { margin: 14px 0 0; min-height: 22px; font-size: 14px; color: var(--sub); }
+  .voice { margin-top: 18px; display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--sub); }
+  select { flex: 1; min-width: 0; font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .more { margin: 22px 0 0; font-size: 14px; color: var(--sub); }
+  .more a { color: var(--accent); font-weight: 600; }
+  .empty { padding: 28px 20px; text-align: center; color: var(--sub); }
+</style>
+</head>
+<body>
+<main>
+  <div class="card" id="card">
+    <img class="poster" id="poster" alt="" hidden>
+    <div class="body">
+      <p class="movie" id="movie"></p>
+      <p class="quote" id="quote" lang="en"></p>
+      <p class="korean" id="korean"></p>
+      <div class="buttons">
+        <button type="button" id="play">▶ 듣기</button>
+        <button type="button" id="slow" class="slow">🐢 느리게</button>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <label class="voice" id="voiceRow" hidden>목소리
+        <select id="voice" aria-label="영어 목소리 선택"></select>
+      </label>
+      <p class="more" id="more" hidden>실제 사람이 말하는 영상으로도 들어보세요 →
+        <a id="youglish" href="#" target="_blank" rel="noopener">YouGlish</a></p>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var quote = (params.get("q") || "").slice(0, 300);
+  var korean = (params.get("k") || "").slice(0, 300);
+  var movie = (params.get("m") || "").slice(0, 60);
+  var year = (params.get("y") || "").slice(0, 4);
+  var poster = params.get("p") || "";
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  if (!quote) {
+    $("card").innerHTML = "";
+    var empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "카톡 카드의 '🔊 발음 듣기' 버튼으로 들어와 주세요.";
+    $("card").appendChild(empty);
+    return;
+  }
+
+  $("quote").textContent = quote;
+  if (korean) $("korean").textContent = "→ " + korean;
+  if (movie) $("movie").textContent = "🎬 " + movie + (year ? " (" + year + ")" : "") + " · 오늘의 대사";
+  document.title = quote;
+
+  // 포스터는 영화 정보 사이트(TMDB)의 이미지 주소만 허용한다.
+  if (/^https:\/\/image\.tmdb\.org\/t\/p\/[\w\/.-]+$/.test(poster)) {
+    var img = $("poster");
+    img.src = poster;
+    img.alt = movie + " 포스터";
+    img.hidden = false;
+  }
+
+  $("youglish").href = "https://youglish.com/pronounce/" + encodeURIComponent(quote) + "/english";
+  $("more").hidden = false;
+
+  var synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+    $("play").disabled = true; $("slow").disabled = true;
+    $("status").textContent = "이 앱에서는 소리 읽기를 쓸 수 없어요. 오른쪽 위 ⋮ 메뉴에서 '다른 브라우저로 열기'를 눌러 보세요.";
+    return;
+  }
+
+  var voices = [];
+  function loadVoices() {
+    voices = synth.getVoices().filter(function (v) { return /^en[-_]/i.test(v.lang); });
+    var select = $("voice");
+    select.innerHTML = "";
+    voices.forEach(function (v, i) {
+      var option = document.createElement("option");
+      option.value = String(i);
+      option.textContent = v.name + " (" + v.lang + ")";
+      select.appendChild(option);
+    });
+    var best = voices.findIndex(function (v) { return /^en[-_]US/i.test(v.lang); });
+    select.value = String(best >= 0 ? best : 0);
+    $("voiceRow").hidden = voices.length < 2;
+  }
+  loadVoices();
+  if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = loadVoices;
+
+  function speak(rate) {
+    synth.cancel();
+    var u = new SpeechSynthesisUtterance(quote);
+    u.lang = "en-US";
+    u.rate = rate;
+    var chosen = voices[Number($("voice").value)];
+    if (chosen) { u.voice = chosen; u.lang = chosen.lang; }
+    u.onstart = function () { $("status").textContent = rate < 1 ? "🐢 천천히 읽는 중…" : "🔊 읽는 중…"; };
+    u.onend = function () { $("status").textContent = ""; };
+    u.onerror = function () { $("status").textContent = "소리를 내지 못했어요. 폰이 무음인지, 영어 음성이 설치돼 있는지 확인해 주세요."; };
+    synth.speak(u);
+  }
+  $("play").addEventListener("click", function () { speak(0.95); });
+  $("slow").addEventListener("click", function () { speak(0.6); });
+})();
+</script>
+</body>
+</html>
