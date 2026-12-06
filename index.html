@@ -26,7 +26,7 @@
   .poster { display: block; width: 100%; max-height: 360px; object-fit: cover; object-position: top; background: var(--soft); }
   .body { padding: 20px 20px 24px; }
   .movie { margin: 0 0 10px; font-size: 14px; color: var(--sub); letter-spacing: .02em; }
-  .quote { margin: 0; font-size: 26px; line-height: 1.35; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+  .quote { margin: 0; font-size: 24px; line-height: 1.4; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
   .korean { margin: 12px 0 0; color: var(--sub); font-size: 16px; }
   .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
   button { font: inherit; font-weight: 700; font-size: 17px; padding: 16px 12px; border-radius: 14px; border: 2px solid var(--accent);
@@ -68,7 +68,17 @@
 (function () {
   var params = new URLSearchParams(location.search);
   var quote = (params.get("q") || "").slice(0, 300);
-  var korean = (params.get("k") || "").slice(0, 300);
+  // 한국어 뜻(k)은 base64(주소용)로 담겨 온다. 못 풀면 보낸 글자 그대로 쓴다. (옛 카드 호환)
+  function decodeKorean(raw) {
+    try {
+      var b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      var bin = atob(b64), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (e) { return raw; }
+  }
+  var korean = decodeKorean(params.get("k") || "").slice(0, 400);
   var movie = (params.get("m") || "").slice(0, 60);
   var year = (params.get("y") || "").slice(0, 4);
   var poster = params.get("p") || "";
@@ -89,10 +99,13 @@
   if (movie) $("movie").textContent = "🎬 " + movie + (year ? " (" + year + ")" : "") + " · 오늘의 대사";
   document.title = quote;
 
-  // 포스터는 영화 정보 사이트(TMDB)의 이미지 주소만 허용한다.
-  if (/^https:\/\/image\.tmdb\.org\/t\/p\/[\w\/.-]+$/.test(poster)) {
+  // 포스터는 영화 정보 사이트(TMDB)의 이미지만 허용한다. (파일 이름만 오면 앞 주소를 붙인다)
+  var posterUrl = "";
+  if (/^[\w-]+\.jpg$/.test(poster)) posterUrl = "https://image.tmdb.org/t/p/w500/" + poster;
+  else if (/^https:\/\/image\.tmdb\.org\/t\/p\/[\w\/.-]+$/.test(poster)) posterUrl = poster;
+  if (posterUrl) {
     var img = $("poster");
-    img.src = poster;
+    img.src = posterUrl;
     img.alt = movie + " 포스터";
     img.hidden = false;
   }
