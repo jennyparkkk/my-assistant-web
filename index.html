@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>오늘의 대사 발음 듣기</title>
-<!-- 이 파일이 하는 일: 카톡 카드의 "발음 듣기" 버튼을 누르면 열리는 페이지.
-     주소 뒤의 q(대사) k(한국어 뜻) m(영화 제목) y(연도) p(포스터)를 읽어서 보여주고,
-     폰에 들어 있는 영어 음성으로 대사를 읽어준다. (서버·소리 파일 없음. 값은 화면에 글자로만 넣는다) -->
+<title>오늘의 영어</title>
+<!-- 이 파일이 하는 일: 카톡 카드를 누르면 열리는 페이지. 주소 뒤에 담긴 값을 읽어서 두 가지 화면 중 하나를 보여준다.
+     1) 문장 화면 (포스터 카드 / 예문의 발음 듣기 버튼): q(문장) k(한국어 뜻, base64) m(영화) y(연도) p(포스터 파일)
+        l(예문 이름표) e1·x1, e2·x2(오늘의 예문과 뜻)
+     2) 단어 화면 (오늘의 단어 카드): w(단어 목록 JSON을 base64로 담은 것: 단어, 뜻, 단어별 예시 문장들, 비슷한 표현)
+     폰에 들어 있는 영어 음성으로 읽어준다. (서버·소리 파일 없음. 모든 값은 화면에 글자로만 넣는다) -->
 <style>
   :root {
     --bg: #fbf7f0; --card: #ffffff; --ink: #231f20; --sub: #6b6258; --line: #e8dfd2;
@@ -21,10 +23,14 @@
   body { margin: 0; background: var(--bg); color: var(--ink);
          font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
          line-height: 1.5; -webkit-text-size-adjust: 100%; }
-  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; margin-bottom: 16px; }
   .poster { display: block; width: 100%; max-height: 360px; object-fit: cover; object-position: top; background: var(--soft); }
   .body { padding: 20px 20px 24px; }
+  h1, h2 { margin: 0; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 18px; }
+  .hint { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
   .movie { margin: 0 0 10px; font-size: 14px; color: var(--sub); letter-spacing: .02em; }
   .quote { margin: 0; font-size: 24px; line-height: 1.4; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
   .korean { margin: 12px 0 0; color: var(--sub); font-size: 16px; }
@@ -35,132 +41,230 @@
   button:active { transform: scale(.98); }
   button:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   button[disabled] { opacity: .5; cursor: not-allowed; }
-  .status { margin: 14px 0 0; min-height: 22px; font-size: 14px; color: var(--sub); }
-  .voice { margin-top: 18px; display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--sub); }
-  select { flex: 1; min-width: 0; font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   .more { margin: 22px 0 0; font-size: 14px; color: var(--sub); }
   .more a { color: var(--accent); font-weight: 600; }
   .empty { padding: 28px 20px; text-align: center; color: var(--sub); }
-  .examples { margin-top: 16px; }
-  .examples h2 { margin: 0 0 4px; font-size: 18px; }
-  .example { padding: 16px 0; border-top: 1px solid var(--line); }
-  .example:first-of-type { border-top: 0; }
-  .example .en { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-  .example .ko { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
-  .example .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-  .example button { font-size: 15px; padding: 10px 8px; min-height: 44px; }
+
+  /* 예문 / 단어별 예시 목록 */
+  .item { padding: 16px 0; border-top: 1px solid var(--line); }
+  .item:first-of-type { border-top: 0; }
+  .item .en { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+  .item .ko { margin: 6px 0 0; color: var(--sub); font-size: 15px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .row button { font-size: 15px; padding: 10px 8px; min-height: 44px; }
+
+  /* 단어 화면 */
+  .word h2 { font-size: 26px; line-height: 1.25; overflow-wrap: anywhere; }
+  .word .meaning { margin: 4px 0 0; color: var(--sub); font-size: 16px; }
+  .word .label { margin: 18px 0 0; font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .04em; }
+  .word .item { padding: 14px 0; }
+  .word .item .en { font-size: 17px; }
+  .word .none { margin: 12px 0 0; color: var(--sub); font-size: 15px; }
+  .word .say { margin-top: 12px; max-width: 300px; }
+
+  /* 아래에 붙어 따라오는 상태 줄 */
+  .bar { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 16px;
+         display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+         max-width: 520px; margin: 0 auto; min-height: 46px; }
+  .status { margin: 0; font-size: 14px; color: var(--sub); flex: 1 1 200px; }
+  .voice { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--sub); flex: 1 1 200px; }
+  select { flex: 1; min-width: 0; font: inherit; padding: 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 </style>
 </head>
 <body>
 <main>
-  <div class="card" id="card">
-    <img class="poster" id="poster" alt="" hidden>
-    <div class="body">
-      <p class="movie" id="movie"></p>
-      <p class="quote" id="quote" lang="en"></p>
-      <p class="korean" id="korean"></p>
-      <div class="buttons">
-        <button type="button" id="play">▶ 듣기</button>
-        <button type="button" id="slow" class="slow">🐢 느리게</button>
+  <!-- 문장 화면 -->
+  <div id="sentenceView" hidden>
+    <div class="card" id="card">
+      <img class="poster" id="poster" alt="" hidden>
+      <div class="body">
+        <p class="movie" id="movie"></p>
+        <p class="quote" id="quote" lang="en"></p>
+        <p class="korean" id="korean"></p>
+        <div class="buttons">
+          <button type="button" id="play">▶ 듣기</button>
+          <button type="button" id="slow" class="slow">🐢 느리게</button>
+        </div>
+        <p class="more" id="more" hidden>실제 사람이 말하는 영상으로도 들어보세요 →
+          <a id="youglish" href="#" target="_blank" rel="noopener">YouGlish</a></p>
       </div>
-      <p class="status" id="status" role="status" aria-live="polite"></p>
-      <label class="voice" id="voiceRow" hidden>목소리
-        <select id="voice" aria-label="영어 목소리 선택"></select>
-      </label>
-      <p class="more" id="more" hidden>실제 사람이 말하는 영상으로도 들어보세요 →
-        <a id="youglish" href="#" target="_blank" rel="noopener">YouGlish</a></p>
+    </div>
+    <div class="card" id="examples" hidden>
+      <div class="body">
+        <h2>✏️ 오늘의 예문</h2>
+        <div id="exampleList"></div>
+      </div>
     </div>
   </div>
-  <div class="card examples" id="examples" hidden>
-    <div class="body">
-      <h2>✏️ 오늘의 예문</h2>
-      <div id="exampleList"></div>
+
+  <!-- 단어 화면 -->
+  <div id="wordsView" hidden>
+    <div class="card">
+      <div class="body">
+        <h1>📚 오늘의 단어</h1>
+        <p class="hint">단어마다 다른 예시 문장이 있어요. ▶ 를 누르면 읽어줘요.</p>
+      </div>
+    </div>
+    <div id="wordList"></div>
+    <div class="card" id="similarCard" hidden>
+      <div class="body">
+        <h2>💡 비슷한 표현</h2>
+        <div class="item"><p class="en" id="similarText" lang="en"></p></div>
+        <div id="similarRow"></div>
+      </div>
     </div>
   </div>
+
+  <div class="card" id="emptyCard" hidden><div class="empty">카톡 카드를 눌러서 들어와 주세요.</div></div>
 </main>
+<div class="bar" id="bar" hidden>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <label class="voice" id="voiceRow" hidden>목소리
+    <select id="voice" aria-label="영어 목소리 선택"></select>
+  </label>
+</div>
 <script>
 (function () {
   var params = new URLSearchParams(location.search);
-  var quote = (params.get("q") || "").slice(0, 300);
-  // 한국어 뜻(k)은 base64(주소용)로 담겨 온다. 못 풀면 보낸 글자 그대로 쓴다. (옛 카드 호환)
-  function decodeKorean(raw) {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ----- 주소에 담겨 온 값 풀기 -----
+  // base64(주소용)를 글자로 푼다. 못 풀면 null.
+  function decodeB64(raw) {
     try {
       var b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
       while (b64.length % 4) b64 += "=";
       var bin = atob(b64), bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch (e) { return raw; }
+    } catch (e) { return null; }
   }
-  var korean = decodeKorean(params.get("k") || "").slice(0, 400);
-  var movie = (params.get("m") || "").slice(0, 60);
-  var year = (params.get("y") || "").slice(0, 4);
-  var poster = params.get("p") || "";
-  var label = (params.get("l") || "").slice(0, 30);  // "예문 1" 같은 이름표 (영화 없는 문장용)
+  // 한국어 뜻은 base64 로 오지만, 못 풀면 온 글자 그대로 쓴다. (옛 카드 호환)
+  function decodeKorean(raw) { var s = decodeB64(raw); return s === null ? raw : s; }
+  function cut(text, max) { return String(text || "").slice(0, max); }
 
-  var $ = function (id) { return document.getElementById(id); };
-
-  if (!quote) {
-    $("card").innerHTML = "";
-    var empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "카톡 카드의 '🔊 발음 듣기' 버튼으로 들어와 주세요.";
-    $("card").appendChild(empty);
-    return;
+  // ----- 화면 조각 만들기 (값은 항상 textContent 로만 넣는다) -----
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
-
-  $("quote").textContent = quote;
-  if (korean) $("korean").textContent = "→ " + korean;
-  if (label) $("movie").textContent = "✏️ " + label;
-  else if (movie) $("movie").textContent = "🎬 " + movie + (year ? " (" + year + ")" : "") + " · 오늘의 대사";
-  else $("movie").hidden = true;
-  document.title = quote;
-
-  // 포스터는 영화 정보 사이트(TMDB)의 이미지만 허용한다. (파일 이름만 오면 앞 주소를 붙인다)
-  var posterUrl = "";
-  if (/^[\w-]+\.jpg$/.test(poster)) posterUrl = "https://image.tmdb.org/t/p/w500/" + poster;
-  else if (/^https:\/\/image\.tmdb\.org\/t\/p\/[\w\/.-]+$/.test(poster)) posterUrl = poster;
-  if (posterUrl) {
-    var img = $("poster");
-    img.src = posterUrl;
-    img.alt = movie + " 포스터";
-    img.hidden = false;
-  }
-
-  $("youglish").href = "https://youglish.com/pronounce/" + encodeURIComponent(quote) + "/english";
-  $("more").hidden = false;
-
-  // 오늘의 예문(e1·x1, e2·x2, e3·x3)이 주소에 담겨 오면 한꺼번에 보여준다.
-  var speakText = null;  // 소리 읽기가 가능하면 아래에서 채운다
-  function addExample(number, en, ko) {
-    var box = document.createElement("div");
-    box.className = "example";
-    var enEl = document.createElement("p"); enEl.className = "en"; enEl.lang = "en"; enEl.textContent = number + ". " + en;
-    box.appendChild(enEl);
-    if (ko) { var koEl = document.createElement("p"); koEl.className = "ko"; koEl.textContent = "→ " + ko; box.appendChild(koEl); }
-    var row = document.createElement("div"); row.className = "row";
+  var speak = null;  // 소리 읽기가 가능하면 아래에서 채운다
+  function speakRow(text) {
+    var row = el("div", "row");
     [["▶ 듣기", 0.95, false], ["🐢 느리게", 0.6, true]].forEach(function (spec) {
-      var b = document.createElement("button");
-      b.type = "button"; b.textContent = spec[0]; if (spec[2]) b.className = "slow";
-      b.addEventListener("click", function () { if (speakText) speakText(en, spec[1]); });
+      var b = el("button", spec[2] ? "slow" : "", spec[0]);
+      b.type = "button";
+      b.addEventListener("click", function () { if (speak) speak(text, spec[1]); });
       row.appendChild(b);
     });
-    box.appendChild(row);
-    $("exampleList").appendChild(box);
+    return row;
   }
-  for (var n = 1; n <= 3; n++) {
-    var exEn = (params.get("e" + n) || "").slice(0, 300);
-    if (exEn) addExample(n, exEn, decodeKorean(params.get("x" + n) || "").slice(0, 300));
+  // 문장 하나(영어 + 한국어 + 듣기 버튼)
+  function sentenceItem(en, ko, numberLabel) {
+    var box = el("div", "item");
+    var enEl = el("p", "en", (numberLabel ? numberLabel + ". " : "") + en);
+    enEl.lang = "en";
+    box.appendChild(enEl);
+    if (ko) box.appendChild(el("p", "ko", "→ " + ko));
+    box.appendChild(speakRow(en));
+    return box;
   }
-  if ($("exampleList").children.length) $("examples").hidden = false;
 
+  var quote = cut(params.get("q"), 300);
+  var wordsRaw = params.get("w");
+  var showSpeechBar = false;
+
+  if (wordsRaw) {
+    // ===== 단어 화면 =====
+    var data = null;
+    try { data = JSON.parse(decodeB64(wordsRaw) || "null"); } catch (e) { data = null; }
+    var words = data && Array.isArray(data.w) ? data.w.slice(0, 6) : [];
+    if (!words.length) {
+      $("emptyCard").hidden = false;
+    } else {
+      document.title = "오늘의 단어";
+      words.forEach(function (w) {
+        var word = cut(w && w.w, 80), meaning = cut(w && w.m, 120);
+        if (!word) return;
+        var card = el("div", "card word"), body = el("div", "body");
+        var head = el("h2", "", word); head.lang = "en";
+        body.appendChild(head);
+        if (meaning) body.appendChild(el("p", "meaning", meaning));
+        var say = speakRow(word); say.className = "row say"; body.appendChild(say);
+        body.appendChild(el("p", "label", "다른 예시 문장"));
+        var examples = Array.isArray(w.e) ? w.e.slice(0, 4) : [];
+        var shown = 0;
+        examples.forEach(function (ex) {
+          var en = cut(ex && ex.en, 300);
+          if (!en) return;
+          shown++;
+          body.appendChild(sentenceItem(en, cut(ex && ex.ko, 300)));
+        });
+        if (!shown) body.appendChild(el("p", "none", "이 단어의 예시 문장은 아직 없어요."));
+        card.appendChild(body);
+        $("wordList").appendChild(card);
+      });
+      var similar = cut(data.s, 300);
+      if (similar) {
+        $("similarText").textContent = similar;
+        $("similarRow").appendChild(speakRow(similar));
+        $("similarCard").hidden = false;
+      }
+      $("wordsView").hidden = false;
+      showSpeechBar = true;
+    }
+  } else if (quote) {
+    // ===== 문장 화면 =====
+    var korean = cut(decodeKorean(params.get("k") || ""), 400);
+    var movie = cut(params.get("m"), 60), year = cut(params.get("y"), 4);
+    var label = cut(params.get("l"), 30);  // "예문 1" 같은 이름표 (영화 없는 문장용)
+    var poster = params.get("p") || "";
+
+    $("quote").textContent = quote;
+    if (korean) $("korean").textContent = "→ " + korean;
+    if (label) $("movie").textContent = "✏️ " + label;
+    else if (movie) $("movie").textContent = "🎬 " + movie + (year ? " (" + year + ")" : "") + " · 오늘의 대사";
+    else $("movie").hidden = true;
+    document.title = quote;
+
+    // 포스터는 영화 정보 사이트(TMDB)의 이미지만 허용한다. (파일 이름만 오면 앞 주소를 붙인다)
+    var posterUrl = "";
+    if (/^[\w-]+\.jpg$/.test(poster)) posterUrl = "https://image.tmdb.org/t/p/w500/" + poster;
+    else if (/^https:\/\/image\.tmdb\.org\/t\/p\/[\w\/.-]+$/.test(poster)) posterUrl = poster;
+    if (posterUrl) {
+      var img = $("poster");
+      img.src = posterUrl;
+      img.alt = movie + " 포스터";
+      img.hidden = false;
+    }
+    $("youglish").href = "https://youglish.com/pronounce/" + encodeURIComponent(quote) + "/english";
+    $("more").hidden = false;
+    $("play").addEventListener("click", function () { if (speak) speak(quote, 0.95); });
+    $("slow").addEventListener("click", function () { if (speak) speak(quote, 0.6); });
+
+    // 오늘의 예문(e1·x1, e2·x2, e3·x3)이 담겨 오면 한꺼번에 보여준다.
+    for (var n = 1; n <= 3; n++) {
+      var exEn = cut(params.get("e" + n), 300);
+      if (exEn) $("exampleList").appendChild(sentenceItem(exEn, cut(decodeKorean(params.get("x" + n) || ""), 300), n));
+    }
+    if ($("exampleList").children.length) $("examples").hidden = false;
+    $("sentenceView").hidden = false;
+    showSpeechBar = true;
+  } else {
+    $("emptyCard").hidden = false;
+  }
+
+  // ----- 소리 읽기 준비 -----
+  if (!showSpeechBar) return;
+  $("bar").hidden = false;
   var synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
     Array.prototype.forEach.call(document.querySelectorAll("button"), function (b) { b.disabled = true; });
     $("status").textContent = "이 앱에서는 소리 읽기를 쓸 수 없어요. 오른쪽 위 ⋮ 메뉴에서 '다른 브라우저로 열기'를 눌러 보세요.";
     return;
   }
-
   var voices = [];
   function loadVoices() {
     voices = synth.getVoices().filter(function (v) { return /^en[-_]/i.test(v.lang); });
@@ -179,7 +283,7 @@
   loadVoices();
   if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = loadVoices;
 
-  function speak(text, rate) {
+  speak = function (text, rate) {
     synth.cancel();
     var u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US";
@@ -190,10 +294,7 @@
     u.onend = function () { $("status").textContent = ""; };
     u.onerror = function () { $("status").textContent = "소리를 내지 못했어요. 폰이 무음인지, 영어 음성이 설치돼 있는지 확인해 주세요."; };
     synth.speak(u);
-  }
-  speakText = speak;
-  $("play").addEventListener("click", function () { speak(quote, 0.95); });
-  $("slow").addEventListener("click", function () { speak(quote, 0.6); });
+  };
 })();
 </script>
 </body>
